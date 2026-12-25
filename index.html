@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>瓷砖试铺 3D — 实测案例 15.6×11.0m</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; color: #222; }
+  header { padding: 12px 16px; background: #1f2937; color: #fff; }
+  header h1 { margin: 0; font-size: 18px; }
+  header p { margin: 4px 0 0; font-size: 13px; color: #cbd5e1; }
+  main { display: flex; flex-wrap: wrap; }
+  #view { flex: 1 1 560px; height: 70vh; min-height: 420px; position: relative; background: #eef2f5; }
+  #view canvas { display: block; }
+  #hint { position: absolute; left: 10px; bottom: 10px; background: rgba(255,255,255,.9); padding: 6px 10px; border-radius: 6px; font-size: 12px; }
+  aside { flex: 1 1 320px; padding: 16px; max-width: 420px; }
+  section { border: 1px solid #e5e7eb; border-radius: 8px; padding: 12px; margin-bottom: 12px; }
+  section h2 { margin: 0 0 8px; font-size: 15px; }
+  label { display: block; font-size: 13px; margin: 6px 0; }
+  input, select, button { font-size: 14px; padding: 6px 8px; }
+  button { cursor: pointer; background: #2563eb; color: #fff; border: none; border-radius: 6px; margin: 4px 4px 4px 0; }
+  button.secondary { background: #6b7280; }
+  #cropWrap { position: relative; display: none; max-width: 100%; margin-top: 8px; border: 1px solid #ccc; }
+  #cropWrap img { display: block; width: 100%; }
+  #cropBox { position: absolute; border: 2px dashed #ef4444; background: rgba(239,68,68,.08); cursor: move; touch-action: none; }
+  #cropBox .handle { position: absolute; right: -8px; bottom: -8px; width: 16px; height: 16px; background: #ef4444; border-radius: 50%; cursor: nwse-resize; }
+  #cropPreview { max-width: 100%; margin-top: 8px; border: 1px solid #ccc; }
+  #budget { font-size: 14px; line-height: 1.7; }
+  .note { font-size: 12px; color: #6b7280; line-height: 1.6; }
+  #roomList { font-size: 13px; line-height: 1.7; }
+</style>
+</head>
+<body>
+<header>
+  <h1>瓷砖试铺 3D — 实测案例（15.6×11.0m 两层）</h1>
+  <p>上传户型图生成 3D 之前，先在这里试试核心流程：上传瓷砖海报 → 拖框抠出瓷砖 → 按真实尺寸铺贴 → 摆家具 → 算预算。</p>
+</header>
+<main>
+  <div id="view"><div id="hint">拖动旋转视角 · 滚轮缩放 · 拖动家具可挪位置 · 点房间地板查看名称</div></div>
+  <aside>
+    <section>
+      <h2>1. 楼层与户型</h2>
+      <label>楼层
+        <select id="floorSel">
+          <option value="0">一层</option>
+          <option value="1">二层</option>
+        </select>
+      </label>
+      <div id="roomList"></div>
+      <p class="note">实测案例：外框 15.6×11.0m，轴线横向 4200+7200+4200，纵向 3900+3200+3900，南侧门厅/露台进深 2.45m。一层地面瓷砖以 1500×750 为主；二层卧室木地板，公区 1500×750，露台 300×600 防滑砖。</p>
+    </section>
+
+    <section>
+      <h2>2. 瓷砖：先抠出来，再铺地上</h2>
+      <p class="note">不要把整张海报贴地上。先上传瓷砖图片，拖动红色裁剪框只框住瓷砖本体（去掉 Logo、文字、二维码、背景和第二块砖），点“确认裁剪并铺贴”。</p>
+      <label>上传瓷砖图片（海报/实拍图）
+        <input type="file" id="tileFile" accept="image/*">
+      </label>
+      <button id="loadPreset">一键载入：卡迪娜·米白 600×1200</button>
+      <div id="cropWrap">
+        <img id="tileImg" alt="瓷砖原图">
+        <div id="cropBox"><div class="handle"></div></div>
+      </div>
+      <img id="cropPreview" alt="" style="display:none">
+      <button id="confirmCrop" style="display:none">确认裁剪并铺贴</button>
+      <label>瓷砖长 × 宽（mm）
+        <input id="tileW" type="number" value="600" style="width:80px"> ×
+        <input id="tileD" type="number" value="1200" style="width:80px">
+      </label>
+      <label>铺法
+        <select id="pattern">
+          <option value="straight">正铺</option>
+          <option value="brick">工字铺（错缝）</option>
+          <option value="diagonal">斜铺 45°</option>
+        </select>
+      </label>
+      <label>美缝颜色 <input id="grout" type="color" value="#d8d2c8"></label>
+      <label>瓷砖单价（元/片，示例价，可改） <input id="price" type="number" value="68" style="width:90px"></label>
+      <button id="applyTile">应用铺贴</button>
+    </section>
+
+    <section>
+      <h2>3. 家具（点一下加入，拖动可挪位置）</h2>
+      <div id="furnitureBtns"></div>
+      <p class="note">家具价格为参考价，不是实时成交价；点“查比价”请以商家页面为准。</p>
+    </section>
+
+    <section>
+      <h2>4. 预算估算</h2>
+      <div id="budget">—</div>
+      <p class="note">用量按铺贴面积 ÷ 单片面积计算，含 8% 损耗。户型识别结果为估算，门窗未建模，下单前请实测核对尺寸。</p>
+    </section>
+  </aside>
+</main>
+
+<script src="src/floorplan.js"></script>
+<script src="src/tile.js"></script>
+<script src="src/furniture.js"></script>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const App = window.TILE_APP;
+const realCase = App.realCase;
+const tileState = App.tile.state;
+
+const view = document.getElementById('view');
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xeef2f5);
+const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 200);
+camera.position.set(14, 14, 18);
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.shadowMap.enabled = true;
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+view.prepend(renderer.domElement);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(0, 0, 1);
+controls.update();
+
+scene.add(new THREE.AmbientLight(0xffffff, 0.7));
+const sun = new THREE.DirectionalLight(0xffffff, 1.2);
+sun.position.set(10, 18, 8);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+scene.add(sun);
+
+const ground = new THREE.Mesh(
+  new THREE.PlaneGeometry(60, 60),
+  new THREE.MeshStandardMaterial({ color: 0xdde3d8 })
+);
+ground.rotation.x = -Math.PI / 2;
+ground.position.y = -0.05;
+ground.receiveShadow = true;
+scene.add(ground);
+
+const materials = {
+  tile: new THREE.MeshStandardMaterial({ color: 0xf5f2ec, roughness: 0.35, metalness: 0.05 }),
+  wood: new THREE.MeshStandardMaterial({ color: 0xb08d5f, roughness: 0.7 }),
+  outdoor: new THREE.MeshStandardMaterial({ color: 0x9aa0a3, roughness: 0.9 }),
+  wall: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 })
+};
+
+let floorGroups = [];
+let floorMeshes = [];
+let currentFloor = 0;
+let currentTextureUrl = tileState.textureUrl;
+
+function buildFloor(index) {
+  for (const g of floorGroups) scene.remove(g);
+  floorGroups = []; floorMeshes = [];
+  const floorData = realCase.floors[index];
+  const built = App.floorplan.buildFloor(THREE, floorData, index, materials);
+  scene.add(built.group);
+  floorGroups.push(built.group);
+  floorMeshes = built.floorMeshes;
+  applyTile();
+  updateBudget();
+  document.getElementById('roomList').innerHTML = floorData.rooms.map((r) =>
+    `<div>${r.name}：${r.w}×${r.d}m${r.area_m2 ? ' · ' + r.area_m2 + '㎡' : ''} · ${r.floor === 'wood' ? '木地板' : r.floor === 'outdoor' ? '室外砖' : '瓷砖'}</div>`
+  ).join('');
+}
+
+function applyTile() {
+  const tileWm = (+document.getElementById('tileW').value || 600) / 1000;
+  const tileDm = (+document.getElementById('tileD').value || 1200) / 1000;
+  const pattern = document.getElementById('pattern').value;
+  const grout = document.getElementById('grout').value;
+  for (const mesh of floorMeshes) {
+    if (!mesh.userData.tileable) continue;
+    const room = mesh.userData.room;
+    const tex = App.tile.makeTexture(THREE, currentTextureUrl, tileWm, tileDm, room.w, room.d, pattern);
+    mesh.material = new THREE.MeshStandardMaterial({
+      map: tex, color: 0xffffff, roughness: 0.35, metalness: 0.05
+    });
+    mesh.material.userData.grout = grout;
+    mesh.material.needsUpdate = true;
+  }
+  // Grout colour shows on the wall base / room gaps via the scene background tone.
+  document.getElementById('view').style.background = grout;
+  updateBudget();
+}
+
+function updateBudget() {
+  const floorData = realCase.floors[currentFloor];
+  const sizeMm = [+document.getElementById('tileW').value || 600, +document.getElementById('tileD').value || 1200];
+  const price = +document.getElementById('price').value || 0;
+  const b = App.tile.budget(floorData, sizeMm, price);
+  const furnitureTotal = furnitureGroup.children.reduce(
+    (s, g) => s + (g.userData.furniture ? g.userData.furniture.price : 0), 0);
+  document.getElementById('budget').innerHTML =
+    `${b.floor} · 铺贴面积约 ${b.tiledAreaM2}㎡<br>` +
+    `瓷砖约 ${b.pieces} 片（含 8% 损耗）· ${sizeMm[0]}×${sizeMm[1]}mm<br>` +
+    `瓷砖费用约 ¥${b.total.toLocaleString()}（${price} 元/片，示例价）<br>` +
+    `家具合计约 ¥${furnitureTotal.toLocaleString()}（参考价）<br>` +
+    `<b>合计约 ¥${(b.total + furnitureTotal).toLocaleString()}</b>`;
+}
+
+// ---- Furniture (draggable) ----
+const furnitureGroup = new THREE.Group();
+scene.add(furnitureGroup);
+const raycaster = new THREE.Raycaster();
+const pointer = new THREE.Vector2();
+let dragged = null;
+const dragOffset = new THREE.Vector3();
+
+function addFurniture(id) {
+  const item = App.furniture.catalogue.find((c) => c.id === id);
+  if (!item) return;
+  const floorY = currentFloor * realCase.wall_height_m;
+  const piece = App.furniture.makePiece(THREE, item, (Math.random() - 0.5) * 6, (Math.random() - 0.5) * 4, floorY);
+  furnitureGroup.add(piece);
+  updateBudget();
+}
+const furnBtns = document.getElementById('furnitureBtns');
+for (const item of App.furniture.catalogue) {
+  const btn = document.createElement('button');
+  btn.textContent = `+ ${item.name} ¥${item.price}`;
+  btn.className = 'secondary';
+  btn.onclick = () => addFurniture(item.id);
+  furnBtns.appendChild(btn);
+}
+for (const lay of App.furniture.defaultLayout()) {
+  const item = App.furniture.catalogue.find((c) => c.id === lay.id);
+  if (item) furnitureGroup.add(App.furniture.makePiece(THREE, item, lay.x, lay.z, 0));
+}
+
+function pointerToNDC(e) {
+  const r = renderer.domElement.getBoundingClientRect();
+  pointer.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+}
+renderer.domElement.addEventListener('pointerdown', (e) => {
+  pointerToNDC(e);
+  raycaster.setFromCamera(pointer, camera);
+  const hits = raycaster.intersectObjects(furnitureGroup.children, true);
+  if (hits.length) {
+    const root = hits[0].object.userData.root || hits[0].object.parent;
+    dragged = root;
+    controls.enabled = false;
+    const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -dragged.position.y);
+    const hit = new THREE.Vector3();
+    raycaster.ray.intersectPlane(plane, hit);
+    if (hit) dragOffset.copy(dragged.position).sub(hit);
+  }
+});
+renderer.domElement.addEventListener('pointermove', (e) => {
+  if (!dragged) return;
+  pointerToNDC(e);
+  raycaster.setFromCamera(pointer, camera);
+  const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -dragged.position.y);
+  const hit = new THREE.Vector3();
+  if (raycaster.ray.intersectPlane(plane, hit)) {
+    dragged.position.x = THREE.MathUtils.clamp(hit.x + dragOffset.x, -7.5, 7.5);
+    dragged.position.z = THREE.MathUtils.clamp(hit.z + dragOffset.z, -5.2, 7.7);
+  }
+});
+addEventListener('pointerup', () => { dragged = null; controls.enabled = true; });
+
+// ---- Tile crop-first flow ----
+const tileFile = document.getElementById('tileFile');
+const tileImg = document.getElementById('tileImg');
+const cropWrap = document.getElementById('cropWrap');
+const cropBox = document.getElementById('cropBox');
+const cropPreview = document.getElementById('cropPreview');
+const confirmCrop = document.getElementById('confirmCrop');
+let crop = { x: 0.08, y: 0.15, w: 0.5, h: 0.61 };
+let uploadedDataUrl = null;
+
+function drawCropBox() {
+  cropBox.style.left = (crop.x * 100) + '%';
+  cropBox.style.top = (crop.y * 100) + '%';
+  cropBox.style.width = (crop.w * 100) + '%';
+  cropBox.style.height = (crop.h * 100) + '%';
+}
+function startCrop(img) {
+  cropWrap.style.display = 'block';
+  confirmCrop.style.display = 'inline-block';
+  crop = App.tile.autoCropBox(img.naturalWidth, img.naturalHeight);
+  drawCropBox();
+}
+tileFile.addEventListener('change', () => {
+  const file = tileFile.files && tileFile.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    uploadedDataUrl = reader.result;
+    tileImg.src = uploadedDataUrl;
+    tileImg.onload = () => startCrop(tileImg);
+  };
+  reader.readAsDataURL(file);
+});
+// Drag the crop box; drag its corner handle to resize.
+let cropDrag = null;
+cropBox.addEventListener('pointerdown', (e) => {
+  const r = cropWrap.getBoundingClientRect();
+  cropDrag = {
+    mode: e.target.classList.contains('handle') ? 'resize' : 'move',
+    startX: e.clientX, startY: e.clientY, box: { ...crop }, wrap: r
+  };
+  cropBox.setPointerCapture(e.pointerId);
+  e.preventDefault();
+});
+cropBox.addEventListener('pointermove', (e) => {
+  if (!cropDrag) return;
+  const dx = (e.clientX - cropDrag.startX) / cropDrag.wrap.width;
+  const dy = (e.clientY - cropDrag.startY) / cropDrag.wrap.height;
+  if (cropDrag.mode === 'resize') {
+    crop.w = Math.min(0.98 - crop.x, Math.max(0.05, cropDrag.box.w + dx));
+    crop.h = Math.min(0.98 - crop.y, Math.max(0.05, cropDrag.box.h + dy));
+  } else {
+    crop.x = Math.min(0.98 - crop.w, Math.max(0, cropDrag.box.x + dx));
+    crop.y = Math.min(0.98 - crop.h, Math.max(0, cropDrag.box.y + dy));
+  }
+  drawCropBox();
+});
+cropBox.addEventListener('pointerup', () => { cropDrag = null; });
+
+confirmCrop.addEventListener('click', () => {
+  if (!uploadedDataUrl) return;
+  const url = App.tile.cropToDataURL(tileImg, crop);
+  cropPreview.src = url;
+  cropPreview.style.display = 'block';
+  currentTextureUrl = url;
+  applyTile();
+  alert('已抠出瓷砖并按真实尺寸铺贴。整张海报没有直接贴到地上。');
+});
+document.getElementById('loadPreset').addEventListener('click', () => {
+  currentTextureUrl = 'assets/kadina-mibai.jpg';
+  document.getElementById('tileW').value = 600;
+  document.getElementById('tileD').value = 1200;
+  applyTile();
+  alert('已载入卡迪娜·米白，按 600×1200mm 铺贴。');
+});
+document.getElementById('applyTile').addEventListener('click', applyTile);
+document.getElementById('floorSel').addEventListener('change', (e) => {
+  currentFloor = +e.target.value;
+  buildFloor(currentFloor);
+});
+
+function resize() {
+  const w = view.clientWidth, h = view.clientHeight;
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  renderer.setSize(w, h);
+}
+addEventListener('resize', resize);
+resize();
+buildFloor(0);
+(function animate() { requestAnimationFrame(animate); controls.update(); renderer.render(scene, camera); })();
+</script>
+</body>
+</html>
